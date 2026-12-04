@@ -61,7 +61,7 @@ svg text{font-family:inherit}
 <header>
   <div class="hbar"></div>
   <div>
-    <h1>포트폴리오 대시보드 — 미국 반도체 · 한온시스템 · 현금흐름</h1>
+    <h1>포트폴리오 대시보드 — 미국 반도체 · 한온시스템 · SK하이닉스 · 현금흐름</h1>
     <div class="sub" id="hsub">데이터 불러오는 중…</div>
   </div>
 </header>
@@ -70,6 +70,7 @@ svg text{font-family:inherit}
   <div class="tab active" data-i="0">① 개요</div>
   <div class="tab" data-i="1">② 미국 반도체</div>
   <div class="tab" data-i="2">③ 한온시스템</div>
+  <div class="tab" data-i="7">③-2 SK하이닉스</div>
   <div class="tab" data-i="3">④ 매크로</div>
   <div class="tab" data-i="4">⑤ 리스크 · 규칙</div>
   <div class="tab" data-i="5">⑥ 일정 · 보증금</div>
@@ -120,6 +121,20 @@ svg text{font-family:inherit}
   <div class="tw" id="hanPlan"></div>
   <div class="sec">잔여 수주(목표의 46%) 발표 시 — 1차 매도 수량 판정</div>
   <div class="tw" id="hanOrder"></div>
+</div>
+
+<div class="panel" id="p7">
+  <div class="ptitle">③-2 SK하이닉스 — 포지션 · 연기금 수급 · 무효화 조건</div>
+  <div class="pnote" id="p7note"></div>
+  <div class="kpi-row" id="hyKpi"></div>
+  <div class="sec">연기금 일별 순매수 (최근 30거래일)</div>
+  <div id="hyChart"></div>
+  <div class="sec">진입 후 정한 조건 — 자동 판정 (기존 규칙 손절선 + 초안)</div>
+  <div class="tw" id="hyTrig"></div>
+  <div class="sec">분석 요약 — 3Q26 실적·컨콜·KRX 수급 반영</div>
+  <div class="tw" id="hyAnal"></div>
+  <div class="sec">매도 계획 — 초안 (사용자 확정 전)</div>
+  <div class="tw" id="hyPlan"></div>
 </div>
 
 <div class="panel" id="p3">
@@ -187,6 +202,7 @@ const CONFIG = {
     {id:"SEMI", name:"미국 반도체", color:"#5B9BD5"},
     {id:"USETC", name:"미국 지수·기타", color:"#8FB8DE"},
     {id:"HANON", name:"한온시스템", color:"#60D0C0"},
+    {id:"HYNIX", name:"SK하이닉스", color:"#E07B5B"},
     {id:"KRETC", name:"국내 기타", color:"#3DA898"},
     {id:"LEV", name:"레버리지", color:"#A87CCA"}
   ],
@@ -222,6 +238,12 @@ const CONFIG = {
     putLine: 5200,             // 한앤코 풋옵션 행사가
     q3Status: "pending"        // 11/5 3Q 실적: pending | pass | fail
   },
+  hynixTriggers: {              // 2026-12-04 매수 후 설정. stopClose만 기존 규칙(rules.stopLoss -25%)에서 계산, 나머지 매도 기준은 HYNIX_PLAN.tranches 초안(사용자 확정 전)
+    pensionSellStreak: 5,      // 연기금 N거래일 연속 순매도 (한온과 같은 틀)
+    stopClose: 1060242,        // 평단 1,413,656 × (1 − 25%) — 기존 종목 손절 규칙
+    checkClose: 1100000,       // 점검선 (11/20 종가 수준) [가정·초안]
+    planStatus: "draft"        // 매도 계획: draft | confirmed
+  },
   semiAlerts: {bearishProbSum: 40, offHighFlag: -30},
   docUrl: "https://claude.ai/code/artifact/b4fd6602-bd59-4b38-b968-fa64523db01f"
 };
@@ -243,6 +265,7 @@ const HOLDINGS = [
   {name:"iShares 20+ Year Treasury", ticker:"TLT", block:"USETC", src:"manual", ccy:"USD", qty:0.404, avg:78.34, manualPrice:80.05, manualDate:"20261016", status:"held"},
   {name:"Momentus", ticker:"MNTS", block:"USETC", src:"manual", ccy:"USD", qty:6, avg:21.79, manualPrice:2.61, manualDate:"20261016", status:"held"},
   {name:"한온시스템", ticker:"018880", block:"HANON", src:"krx", ccy:"KRW", qty:54562, avg:3630, status:"sold", note:"12/04 전량 매도(사용자 확인: 평균 매도가 약 3,715원 안팎, 실현수익 약 300만원) → SK하이닉스로 이동. 기존 매도 계획 100% 소진. 이전: 11/8 확인 54,562주 @3,630원"},
+  {name:"SK하이닉스", ticker:"000660", block:"HYNIX", src:"krx", ccy:"KRW", qty:137, avg:1413656, status:"held", note:"12/04 매수(사용자 확인 137주 @1,413,656원) — 한온 전량 매도 대금"},
   {name:"한국토지신탁", ticker:"034830", block:"KRETC", src:"krx", ccy:"KRW", qty:12, avg:1088.67, status:"held", note:"기존 10주 @1,106 + 10/26 주식 모으기 2주 @1,002"},
   {name:"SOXL", ticker:"SOXL", block:"LEV", src:"manual", ccy:"USD", qty:0, avg:0, manualPrice:93.67, manualDate:"20261016", status:"planned", note:"예탁금 대기"}
 ];
@@ -257,6 +280,7 @@ const CASH = [
   {label:"가용 현금 (10/27 정산 — 장충금 140만·관리비 정산 20만·도배비 170만 차감)", krw:10819115}
 ];
 const TRADES = [
+  {date:"2026-12-04", ticker:"000660", side:"BUY", qty:137, price:1413656, ccy:"KRW", note:"약 1.94억 매수 — 한온 전량 매도 대금 이동(사용자 확인)"},
   {date:"2026-12-04", ticker:"018880", side:"SELL", qty:54562, price:3715, ccy:"KRW", note:"전량 매도 — 평균 매도가 약 3,715원(사용자 '얼추', 정확값 미확인), 실현수익 약 300만원(사용자 확인). 체결일 12/03~04 중 확인 필요. 대금은 SK하이닉스 매수로 이동"},
   {date:"2026-10-26", ticker:"018880", side:"BUY", qty:54539, price:3630.0, ccy:"KRW", note:"약 1.98억 매수 — 보유 54,550주 @3,630원(증권사 평단)에서 기존 11주 @3,840 역산"},
   {date:"2026-10-26", ticker:"INTC", side:"BUY", qty:86.90, price:87.80, ccy:"USD", note:"계좌2 기준 (약 1천만원)"},
@@ -264,11 +288,16 @@ const TRADES = [
   {date:"2026-10-26", ticker:"034830", side:"BUY", qty:2, price:1002, ccy:"KRW", note:"주식 모으기"}
 ];
 const RULE_LOG = [
+  {date:"2026-12-04", rule:"종목 상한", change:"SK하이닉스 1.94억 매수 — 목표 배분(CONFIG.target)에 없는 종목, 종목 상한 15% 초과 가능", reason:"사용자: 한온 매도 대금을 하이닉스로 이동. 목표 배분 반영 여부 미정"},
   {date:"2026-12-04", rule:"한온 매도 계획", change:"계획(1차 2027.02 4,600원 / 2차 2028.02 5,000원 / 3차 2028.08 4,600원, 각 1/3) 대신 약 3,715원에 전량 조기 매도 — 매도 계획 100% 소진", reason:"사용자: 익절 후 SK하이닉스로 이동"},
   {date:"2026-10-26", rule:"종목 상한", change:"한온시스템 2.0억 매수 — 목표안 1.0억, 종목 상한 15% 대비 초과 집행", reason:"사유 미기재 — 기록 필요"},
   {date:"2026-10-17", rule:"배분안", change:"반도체 1.8억 · 한온 1.0억 · 예탁금 0.1억 제안 (7월 계획: 종목 15% 상한, 현금 20%)", reason:"검토 중 — 확정 시 사유 기록"}
 ];
 const EVENTS = [
+  {date:"2026-12-16", title:"하이닉스 — 마이크론 FQ1 FY27 실적(현지 12/16~17, 날짜 확인 필요) — 2027 공급 부족·HBM 가격·capex 확인", kind:"하이닉스"},
+  {date:"2026-12-31", title:"하이닉스 — 12월 말 D램 고정가(월말 계약가) 방향 — 2개월 연속 하락 시 사이클 정점 점검", kind:"하이닉스"},
+  {date:"2027-01-28", title:"하이닉스 — 자사주 20조(1,492만주) 취득 기간 종료 · 4Q26 실적·추가 자사주 결의 예상(1월 말, 전년 1/29)", kind:"하이닉스"},
+  {date:"2027-10-28", title:"하이닉스 — 3Q27 실적 후 잔여 물량 점검(매도 계획 초안의 시간 조건)", kind:"하이닉스"},
   {date:"2026-10-19", title:"반도체 대시보드 주간 갱신 (10/16 종가 반영)", kind:"데이터"},
   {date:"2026-10-26", title:"세입자 보증금 2.5억 유입", kind:"현금"},
   {date:"2026-11-05", title:"한온시스템 3Q 잠정실적 발표", kind:"한온"},
@@ -413,6 +442,39 @@ const HANON_PLAN = {
   pending: "3Q 결과: 영업이익 상회·FCF 증가, 순손실은 환율 환산손실(비현금) — hanonTriggers.q3Status(pass/fail)는 사용자 판단 대기로 pending 유지"
 };
 
+// SK하이닉스 분석·매도 계획 (2026-12-04 매수일 세션). 한온(HANON_PLAN)과 같은 구조. 매도 계획은 초안 — 사용자 확정 전
+const HYNIX_PLAN = {
+  asOf: "2026-12-04",
+  pensionBase: 1562761,     // 직전 연기금 매집 에피소드(2025-03~04) 30일 최대 순매수 [실제·백테스트] — ③ 기준 초안
+  pensionDumpPct: 10,
+  docs: "프로젝트 문서: SK하이닉스_분석_업데이트_3Q26.md · SK하이닉스_현황로그.md",
+  planQty: 137,
+  avg: 1413656,
+  feeRate: 0.0017,
+  summary: [
+    ["수급 12/04 [실제·KRX]", "종가 1,257,000원(-5.6%), 장중 1,431,000원(+7.4%) 후 WSJ 'OpenAI 연환산 매출 정체' 보도로 급락(코스피 -5.01%). 외국인 -7,875억 · 기타법인(자사주) +9,219억 · 기관 +692억 · 개인 -2,037억 · 연기금 +7.4만주(999억). 30일 누적 연기금 -63.2만주(②충족, 비중 조절성 추정) · 기타법인 +12.9조 · 외국인 -6.5조. 공매도 잔고 0.8만주(11/25 급감, 원인 확인 필요). 보유 평가 -2,146만원(-11.1%) [계산]. 보도 종가 1,253,000원과 차이 — KRX 수정 여부 확인"],
+    ["3Q26 실적 [실제]", "매출 104.6조(+32% QoQ) · 영업이익 83.3조(OPM 79.7%, 컨센 77.0조 상회) · EBITDA 87.7조 · 순이익 39.8조(순영업외비용 약 32.6조 — 원인 DART 확인 필요)"],
+    ["재무·환원 [실제]", "3Q말 현금성 114.5조 · 차입금 15.8조 · 순현금 98.7조. 2026 환원 약 100조(배당 30조+·자사주 60조+). 3Q 배당 주당 2만원. 자사주 20조(1,492만주) 10/29~1/28, 하루 약 70만주(11/27 두 배) ≈ 8,800억/일"],
+    ["수요 가시성 [실제·컨콜]", "고객 14곳 LTA — 2027~28 생산능력 50%+. HBM 2029년까지 사실상 솔드아웃. 공급 제약 2030년까지(회사). 2027 설비투자 크게 증가(용인 1기)"],
+    ["밸류 1,257,000원 [계산]", "시총 888조 · EV 790조 · EV/EBITDA(TTM 추정) 3.6배 · 2027E P/E 2.4배(EPS 약 53만) · 환원수익률 11.3% · P/B 미확인(BPS 확인 필요). 52주 고점 2,987,000원 대비 -58%"],
+    ["증권사 [실제·보도]", "미래에셋 TP 310만(12/02) · 노무라 470→380만(12/04 하향, 낸드·LTA 가정 보수화) · CLSA 220만 · Citi 243만 · 6개월 평균 약 304만. 약세론: 메모리 정점 후 20만원(일부 애널리스트)"],
+    ["시나리오 2029말 [가정·초안]", "Bear 30% 80~110만 / Base 45% 170~210만 / Bull 25% 280~330만 + 누적 배당 약 15만 → 기대 약 205만원. 3년 CAGR 평단 13.2% · 현재가 17.8% → IRR 20%는 Bull에서만(약 25%)"],
+    ["연말·12개월 [추정]", "마이크론 실적(12월 중순)까지 110~145만 · 2026.12.30 약 125만(105~150만) · 12개월 130~220만. 하단은 자사주 매수, 상단은 AI 수익화 의문이 제약"]
+  ],
+  tranches: [   // 초안 — 사용자 확정 전. 확정 시 hynixTriggers.planStatus = "confirmed"
+    {n:"1차", when:"2027E P/E 약 3.8배 · 외국계 TP 하단 아래", price:2000000, qty:46},
+    {n:"2차", when:"IRR 20% 요구가(244만) 위 · TP 평균의 80%", price:2500000, qty:46},
+    {n:"3차", when:"52주 고점(2,987,000원) · 또는 2027-10 이후 D램 고정가 2개월 연속 하락 시 정리", price:3000000, qty:45}
+  ],
+  reduceIf: [
+    "종가 1,060,242원(기존 규칙 손절 -25%) 이탈",
+    "월말 D램 고정가 2개월 연속 하락 + 마이크론·하이닉스 2027 가이던스 하향",
+    "하이퍼스케일러 2027 capex 축소 발표(AI 수익화 둔화 확인)",
+    "자사주 매입 중단·축소(1/28 종료 후 추가 결의 없음)"
+  ],
+  pending: "매도 계획·③ 기준값·점검선은 초안 — 사용자 확정 대기. DART 3분기보고서(순영업외비용 32.6조·BPS) 미확인"
+};
+
 // ════════════════════════════════════════════════════════════════════
 //  ② 소스
 // ════════════════════════════════════════════════════════════════════
@@ -508,6 +570,29 @@ function fx(){ const m = macroLast('usdkrw'); return m ? m.v : CONFIG.fxFallback
 function hanon(){
   if(!D.krx) return null;
   const c = '018880';
+  const LOG = D.krx.LOG, FL = (D.krx.FLOG_BY_CODE||{})[c] || [], SL = (D.krx.SLOG_BY_CODE||{})[c] || [];
+  const dates = [...new Set(LOG.map(r => r.d))].sort();
+  const D30 = dates.slice(-30);
+  const map = {}; LOG.forEach(r => { if(r.c === c) map[r.d] = r.v; });
+  const T = (D.krx.TODAY_BY_CODE||{})[c]; if(T && map[T.d] == null) map[T.d] = T.v;
+  const series = D30.map(d => ({d, v: map[d] || 0}));
+  const cum30 = series.reduce((s, x) => s + x.v, 0);
+  const by = {}; LOG.forEach(r => { if(D30.includes(r.d)) by[r.c] = (by[r.c]||0) + r.v; });
+  const rank = Object.entries(by).sort((a,b) => b[1]-a[1]).findIndex(x => x[0] === c) + 1;
+  const D7 = dates.slice(-7); const cum7 = D7.reduce((s, d) => s + (map[d]||0), 0);
+  let sellStreak = 0; for(let i = D30.length - 1; i >= 0; i--){ if((map[D30[i]]||0) < 0) sellStreak++; else break; }
+  let buyStreak = 0; for(let i = D30.length - 1; i >= 0; i--){ if((map[D30[i]]||0) > 0) buyStreak++; else break; }
+  const fl = FL.length ? FL[FL.length-1] : null, f0 = FL.length ? FL[0] : null;
+  const bals = SL.filter(r => r.bal > 0); const sb = bals.length ? bals[bals.length-1] : null, sb0 = bals.length ? bals[0] : null;
+  return {series, cum30, rank, cum7, sellStreak, buyStreak, lastDate: dates[dates.length-1], today:T,
+    price: fl ? fl.price : null, priceD: fl ? fl.d : null, chg: fl ? fl.chg : null,
+    fHold: fl ? fl.hold : null, fPct: fl ? fl.pct : null, fChg: (fl && f0) ? fl.hold - f0.hold : null, fFrom: f0 ? f0.d : null,
+    sBal: sb ? sb.bal : null, sBalD: sb ? sb.d : null, sChg: (sb && sb0) ? sb.bal - sb0.bal : null, sFrom: sb0 ? sb0.d : null,
+    deep: (D.krx.DEEP_BY_CODE||{})[c] || null};
+}
+function hynix(){
+  if(!D.krx) return null;
+  const c = '000660';
   const LOG = D.krx.LOG, FL = (D.krx.FLOG_BY_CODE||{})[c] || [], SL = (D.krx.SLOG_BY_CODE||{})[c] || [];
   const dates = [...new Set(LOG.map(r => r.d))].sort();
   const D30 = dates.slice(-30);
@@ -682,6 +767,14 @@ function signals(P){
     out.push({area:'한온', name:'공매도 잔고 추세', k: H.sChg > 0 ? 'amber' : 'green', st: H.sChg > 0 ? '증가' : '감소/횡보', why: H.sBal ? '잔고 ' + H.sBal.toLocaleString() + '주 (' + fd8(H.sBalD) + '), ' + fd8(H.sFrom) + ' 대비 ' + man(H.sChg) + '주' : '데이터 없음'});
     out.push({area:'한온', name:'3Q 잠정실적 (11/5)', k: T.q3Status === 'pass' ? 'green' : (T.q3Status === 'fail' ? 'red' : 'gray'), st: T.q3Status === 'pass' ? '확인' : (T.q3Status === 'fail' ? '전제 훼손' : '대기'), why:'흑자전환 경로 확인 — 발표 후 CONFIG.hanonTriggers.q3Status 갱신'});
   }
+  const HY = hynix(), TY = CONFIG.hynixTriggers;
+  const hyW = Math.max((P.byBlock.HYNIX||0)/tot, 0);
+  out.push({area:'규칙', name:'하이닉스 비중 vs 종목 상한 ' + pp(R.singleStockMax,0), k: hyW > R.singleStockMax ? 'red' : 'green', st: hyW > R.singleStockMax ? '초과' : '정상', why:'현재 ' + pp(hyW) + ' (목표 배분에 없는 종목)'});
+  if(HY){
+    const px = HY.price;
+    out.push({area:'하이닉스', name:'연기금 ' + TY.pensionSellStreak + '거래일 연속 순매도', k: HY.sellStreak >= TY.pensionSellStreak ? 'red' : (HY.sellStreak >= 2 ? 'amber' : 'green'), st: HY.sellStreak >= TY.pensionSellStreak ? '발동' : (HY.sellStreak ? HY.sellStreak + '일' : '순매수 ' + HY.buyStreak + '일'), why:'30일 누적 ' + man(HY.cum30) + '주'});
+    out.push({area:'하이닉스', name:'종가 ' + TY.stopClose.toLocaleString() + '원 이탈 (손절 -25%)', k: px != null && px < TY.stopClose ? 'red' : (px != null && px < TY.checkClose ? 'amber' : 'green'), st: px != null && px < TY.stopClose ? '발동' : '미발동', why:'종가 ' + won(px) + ' · 거리 ' + pct((TY.stopClose/px-1)*100)});
+  }
   const ks = macroSeries('kospi'), ss = macroSeries('semicon');
   if(ks.length > 5){
     const k30 = (ks[ks.length-1].v / Math.max(...ks.map(x => x.v)) - 1);
@@ -814,6 +907,50 @@ function renderHanonPlan(px){
     '<div class="small" style="margin-top:6px">확률 가중 기대 손익 약 +6,510만 (1/3 고정 시 +6,000만). 발표 직후 확인: ① 연간 누적 $12억/$9억 기준선 ② 신규(재수주 제외) 비중 50% 이상 여부 ③ 다음 날 수급. 올해 중 발표 시 1차 시점도 앞당김.</div>';
 }
 
+function renderHynix(P){
+  const H = hynix();
+  if(!H){ document.getElementById('p7note').textContent = 'KRX 대시보드 로드 실패: ' + (D.err.krx||''); renderHynixPlan(null); return; }
+  document.getElementById('p7note').textContent = 'KRX 대시보드 ' + fd8(H.lastDate) + ' 기준 (일간 갱신)';
+  const pos = P.pos.find(p => p.ticker === '000660');
+  document.getElementById('hyKpi').innerHTML =
+    kpi('종가', won(H.price), fd8(H.priceD) + ' ' + pct(H.chg), '#E07B5B') +
+    kpi('포지션', pos && pos.status === 'held' ? eok(pos.value) : '미보유', pos && pos.status === 'held' ? pos.qty.toLocaleString() + '주 · ' + man(pos.pnl) + '원 (' + pct(pos.pnlPct) + ')' : '', '#E07B5B') +
+    kpi('연기금 30일 / 7일', man(H.cum30) + ' / ' + man(H.cum7), '30일 순위 #' + H.rank, 'var(--gold)') +
+    kpi('외국인 보유', H.fHold ? (H.fHold/1e4).toLocaleString('ko-KR',{maximumFractionDigits:0}) + '만주' : '—', H.fPct + '% · ' + fd8(H.fFrom) + ' 대비 ' + man(H.fChg) + '주', H.fChg < 0 ? 'var(--red)' : 'var(--green)') +
+    kpi('공매도 순보유잔고', H.sBal ? (H.sBal/1e4).toFixed(1) + '만주' : '—', fd8(H.sBalD) + ' · ' + fd8(H.sFrom) + ' 대비 ' + man(H.sChg) + '주', H.sChg > 0 ? 'var(--amber)' : 'var(--green)');
+  document.getElementById('hyChart').innerHTML = barSvg(H.series, '#E07B5B');
+  const T = CONFIG.hynixTriggers, px = H.price, HP = HYNIX_PLAN;
+  const rows = [
+    ['무효화', '연기금 ' + T.pensionSellStreak + '거래일 연속 순매도', H.sellStreak >= T.pensionSellStreak, H.sellStreak + '일 연속 순매도 / ' + H.buyStreak + '일 연속 순매수'],
+    ['무효화', '종가 ' + T.stopClose.toLocaleString() + '원 이탈 (기존 규칙 손절 -25%)', px < T.stopClose, '종가 ' + won(px) + ' · 거리 ' + pct((T.stopClose/px-1)*100)],
+    ['주의', '종가 ' + T.checkClose.toLocaleString() + '원 이탈 (점검선, 초안)', px < T.checkClose, '거리 ' + pct((T.checkClose/px-1)*100)],
+    ['매도 검토', '1차 매도가 ' + HP.tranches[0].price.toLocaleString() + '원 도달 (초안)', px >= HP.tranches[0].price, '현재가와 거리 ' + pct((HP.tranches[0].price/px-1)*100)],
+    ['주의', '연기금 30일 누적 순매수 마이너스 (한온 기준 ②)', H.cum30 < 0, '30일 누적 ' + man(H.cum30) + '주 — 대형주 비중 조절성일 수 있음'],
+    ['주의', '연기금 30일 순매도일 합계 > 직전 매집분(' + man(HP.pensionBase) + '주)의 ' + HP.pensionDumpPct + '% (초안)', -H.series.reduce((s,x) => s + Math.min(x.v,0), 0) > HP.pensionBase * HP.pensionDumpPct / 100, '순매도일 합계 ' + man(H.series.reduce((s,x) => s + Math.min(x.v,0), 0)) + '주 (기준 ' + man(-HP.pensionBase * HP.pensionDumpPct / 100) + '주)']
+  ];
+  document.getElementById('hyTrig').innerHTML = '<table><tr><th>구분</th><th>조건</th><th>판정</th><th>현재</th></tr>' + rows.map(r => '<tr><td class="c">' + r[0] + '</td><td class="l">' + r[1] + '</td><td class="c">' + (r[2] ? badge(r[0]==='무효화'?'red':'amber','발동') : badge('gray','미발동')) + '</td><td class="l small">' + r[3] + '</td></tr>').join('') + '</table>' +
+    '<div class="small" style="margin-top:6px">기준값은 CONFIG.hynixTriggers에서 바꾼다. 매도 계획 상태: ' + (T.planStatus === 'confirmed' ? '확정' : '초안(사용자 확정 전)') + '. 상세 수급은 <a href="' + SRC.krx.page + '" target="_blank">KRX 대시보드 SK하이닉스 탭</a>.</div>';
+  renderHynixPlan(px);
+}
+function renderHynixPlan(px){
+  const HP = HYNIX_PLAN;
+  document.getElementById('hyAnal').innerHTML = '<table><tr><th>항목</th><th>내용</th></tr>' +
+    HP.summary.map(r => '<tr><td class="c">' + esc(r[0]) + '</td><td class="l small">' + esc(r[1]) + '</td></tr>').join('') + '</table>' +
+    '<div class="small" style="margin-top:6px">' + esc(HP.asOf) + ' 기준 · ' + esc(HP.docs) + ' · ' + esc(HP.pending) + '</div>';
+  let cum = 0;
+  const net = p => p * (1 - HP.feeRate);
+  const rows = HP.tranches.map(t => {
+    const g = t.qty * (net(t.price) - HP.avg); cum += g;
+    const dist = px ? pct((t.price / px - 1) * 100) : '—';
+    const hit = px && px >= t.price;
+    return '<tr><td class="c">' + t.n + '</td><td class="l small">' + esc(t.when) + '</td><td class="c">' + t.price.toLocaleString() + '원</td><td class="c">' + t.qty.toLocaleString() + '주</td><td class="c ' + cls(g) + '">' + man(g) + '</td><td class="c ' + cls(cum) + '">' + man(cum) + '</td><td class="c">' + (hit ? badge('amber','도달') : dist) + '</td></tr>';
+  }).join('');
+  document.getElementById('hyPlan').innerHTML =
+    '<table><tr><th>단계</th><th>근거·계기</th><th>매도가</th><th>수량</th><th>손익</th><th>누적</th><th>현재가 대비</th></tr>' + rows + '</table>' +
+    '<div class="small" style="margin-top:6px">' + badge('gray', CONFIG.hynixTriggers.planStatus === 'confirmed' ? '확정' : '초안') + ' 평단 ' + HP.avg.toLocaleString() + '원, ' + HP.planQty.toLocaleString() + '주, 거래비용 ' + (HP.feeRate * 100).toFixed(2) + '% 반영.</div>' +
+    '<div class="small" style="margin-top:6px">가격과 무관하게 점검·축소: ' + HP.reduceIf.map(esc).join(' · ') + '</div>';
+}
+
 function renderMacro(){
   if(!D.macro){ document.getElementById('p3note').textContent = '매크로 시트 로드 실패: ' + (D.err.macro||''); return; }
   const items = [
@@ -896,7 +1033,7 @@ document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () =>
 (async function(){
   await loadAll();
   const P = portfolio();
-  const steps = [renderOverview, renderSemi, renderGeo, renderHanon, renderMacro, renderRisk, renderLease, renderHold];
+  const steps = [renderOverview, renderSemi, renderGeo, renderHanon, renderHynix, renderMacro, renderRisk, renderLease, renderHold];
   steps.forEach(f => { try { f(P); } catch(e) { console.error(f.name, e); } });
 })();
 </script>
