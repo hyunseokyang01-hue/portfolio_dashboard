@@ -238,11 +238,12 @@ const CONFIG = {
     putLine: 5200,             // 한앤코 풋옵션 행사가
     q3Status: "pending"        // 11/5 3Q 실적: pending | pass | fail
   },
-  hynixTriggers: {              // 2026-12-04 매수 후 설정. stopClose만 기존 규칙(rules.stopLoss -25%)에서 계산, 나머지 매도 기준은 HYNIX_PLAN.tranches 초안(사용자 확정 전)
+  hynixTriggers: {              // 2026-12-07 사용자 확정. 손절은 공통 규칙(-25%) 대신 11/25 종가 저점 기준 (RULE_LOG 12/07)
     pensionSellStreak: 5,      // 연기금 N거래일 연속 순매도 (한온과 같은 틀)
-    stopClose: 1060242,        // 평단 1,413,656 × (1 − 25%) — 기존 종목 손절 규칙
-    checkClose: 1100000,       // 점검선 (11/20 종가 수준) [가정·초안]
-    planStatus: "draft"        // 매도 계획: draft | confirmed
+    stopClose: 1014000,        // 11/25 종가 저점 — 이 가격 미만 종가가
+    stopDays: 2,               //   2거래일 연속이면 손절 (1일째는 '손절 대기' 경보)
+    checkClose: 1065000,       // 점검선 = 손절 기준가 +5% (하루 변동 1회 거리) — 종가 이탈 시 보유 논리 재점검
+    planStatus: "confirmed"    // 매도 계획: draft | confirmed (12/07 확정)
   },
   semiAlerts: {bearishProbSum: 40, offHighFlag: -30},
   docUrl: "https://claude.ai/code/artifact/b4fd6602-bd59-4b38-b968-fa64523db01f"
@@ -288,6 +289,7 @@ const TRADES = [
   {date:"2026-10-26", ticker:"034830", side:"BUY", qty:2, price:1002, ccy:"KRW", note:"주식 모으기"}
 ];
 const RULE_LOG = [
+  {date:"2026-12-07", rule:"하이닉스 손절·관리 기준", change:"손절: 공통 규칙 -25%(1,060,242원) → 11/25 종가 저점 1,014,000원 미만 종가 2거래일 연속. 손절 시 손실 약 -5,475만원(-28.3%)으로 공통 규칙(-25%)보다 깊음. 점검선 110만 → 1,065,000원(손절 기준 +5%). 매도 계획 확정: 1차 200만 46주 / 2차 250만 46주 / 3차 300만 45주 + 2027-10 이후 D램 고정가 2개월 연속 하락 시 잔량 정리. 연기금 ③: 12/04 이후 누적 -15.6만 → -40만주. 시나리오(Bear 30 / Base 45 / Bull 25, 기대 약 205만원) 확정", reason:"사용자 확정(12/07). 손절: -25%선이 11/25 저점 4.5% 위라 일 변동성(±5%)에 걸리기 쉬움. ③: 하루 평균 연기금 매매 약 4만주 대비 -15.6만주는 3~4일 정상 매매로 채워짐"},
   {date:"2026-12-04", rule:"종목 상한", change:"SK하이닉스 1.94억 매수 — 목표 배분(CONFIG.target)에 없는 종목, 종목 상한 15% 초과 가능", reason:"사용자: 한온 매도 대금을 하이닉스로 이동. 목표 배분 반영 여부 미정"},
   {date:"2026-12-04", rule:"한온 매도 계획", change:"계획(1차 2027.02 4,600원 / 2차 2028.02 5,000원 / 3차 2028.08 4,600원, 각 1/3) 대신 약 3,715원에 전량 조기 매도 — 매도 계획 100% 소진", reason:"사용자: 익절 후 SK하이닉스로 이동"},
   {date:"2026-10-26", rule:"종목 상한", change:"한온시스템 2.0억 매수 — 목표안 1.0억, 종목 상한 15% 대비 초과 집행", reason:"사유 미기재 — 기록 필요"},
@@ -452,35 +454,36 @@ const HANON_PLAN = {
 // SK하이닉스 분석·매도 계획 (2026-12-04 매수일 세션). 한온(HANON_PLAN)과 같은 구조. 매도 계획은 초안 — 사용자 확정 전
 const HYNIX_PLAN = {
   asOf: "2026-12-07",
-  pensionBase: 1562761,     // 직전 연기금 매집 에피소드(2025-03~04) 30일 최대 순매수 [실제·백테스트] — ③ 기준 초안
-  pensionDumpPct: 10,
+  pensionCutFrom: "20261204", // ③ 기준 시작일(매수일)
+  pensionCut: -400000,       // ③ 12/04 이후 연기금 누적 순매수가 이보다 나쁘면 경고 (12/07 확정: 하루 평균 매매 약 4만주 × 10거래일 — 한온 기준과 같은 강도) [가정]
   docs: "프로젝트 문서: SK하이닉스_분석_업데이트_3Q26.md · SK하이닉스_현황로그.md",
   planQty: 137,
   avg: 1413656,
   feeRate: 0.0017,
   summary: [
-    ["수급 12/07 [실제·KRX]", "종가 1,237,000원(-2.4%, 전일 1,268,000원 기준). 외국인 -3,477억 · 기관 -4,710억(연기금 -11.8만주·-1,480억) · 기타법인(자사주) +8,413억 · 개인 -225억. 지분율 49.50%(49.60→). 공매도 거래량 24.7만주(잔고 T+2 공란, 직전 0.8~4만주). 연기금 3기준: ① 순매도 1일째 미충족 · ② 30일 누적 -78.9만주 충족(비중 조절성 추정) · ③ 12/04 이후 -4.5만주 vs 초안 -15.6만주 미충족. 30일 누적 기타법인 +13.8조 · 외국인 -6.4조 · 기관 -2.4조. 보유 평가 -2,420만원(-12.5%) [계산]. KRX가 12/04 값을 수정: 종가 1,257,000→1,268,000원(-4.8%), 기관 +692→+740억, 기타법인 +9,219→+9,287억, 개인 -2,037→-2,153억. 보도 종가는 12/04 1,253,000 · 12/07 1,234,000원(-1.52%)으로 KRX와 계속 다름 — 규칙대로 KRX 사용"]
+    ["수급 12/07 [실제·KRX]", "종가 1,237,000원(-2.4%, 전일 1,268,000원 기준). 외국인 -3,477억 · 기관 -4,710억(연기금 -11.8만주·-1,480억) · 기타법인(자사주) +8,413억 · 개인 -225억. 지분율 49.50%(49.60→). 공매도 거래량 24.7만주(잔고 T+2 공란, 직전 0.8~4만주). 연기금 3기준: ① 순매도 1일째 미충족 · ② 30일 누적 -78.9만주 충족(비중 조절성 추정) · ③ 12/04 이후 -4.5만주 vs 확정 기준 -40만주 미충족(11%). 30일 누적 기타법인 +13.8조 · 외국인 -6.4조 · 기관 -2.4조. 보유 평가 -2,420만원(-12.5%) [계산]. KRX가 12/04 값을 수정: 종가 1,257,000→1,268,000원(-4.8%), 기관 +692→+740억, 기타법인 +9,219→+9,287억, 개인 -2,037→-2,153억. 보도 종가는 12/04 1,253,000 · 12/07 1,234,000원(-1.52%)으로 KRX와 계속 다름 — 규칙대로 KRX 사용"],
     ["미국장 12/4·주말·12/7 [실제·보도]", "WSJ 'OpenAI 11월 말 연환산 매출 약 500억$ — 9월과 같고 내부 4Q 목표 대비 약 20% 미달' + 엔비디아 10-Q 제출 지연(재무보고 내부통제 중대한 취약점, 독립 이사회 조사) → 12/4 나스닥 -2.37% · SOX -6.40% · 엔비디아 -7.81% · 마이크론 -4.47% · 하이닉스 ADR -5.77%. 12/7 코스피 -0.34%(5,223.94, 외국인 -7.8천억), 대만 가권 -5.07%(엔비디아 수출통제 관련 출하 재검토 보도). 연기 기한 현지 12/9(수), 젠슨 황 하원 정보위 비공개 회의 현지 12/10. FT: 엔비디아 비중 하이닉스 3Q 매출의 약 15%(2Q 27%), CLSA는 HBM 매출 중 최대 70% 추정 — 엔비디아 리스크의 하이닉스 전이 경로. 솔리다임 뉴욕 낸드 공장 철회 보도(회사 '확정 계획 없음') · 아마존 트레이니엄4용 HBM4·4E 협의 보도"],
     ["3Q26 실적·DART [실제]", "매출 104.6조(+32% QoQ) · 영업이익 83.3조(OPM 79.7%, 컨센 77.0조 상회) · EBITDA 87.7조 · 순이익 39.8조. 3Q 순영업외 -32.6조 = 금융상품평가 -22.9조(상반기 평가이익 일부 반전) + 외환 순손실 약 -11.6조 + 파생 +1.2조 → 영업과 무관한 평가·환산 손익(DART 분기보고서 11/16). 9M 영업CF 145.6조 · 설비투자 32.0조 → FCF 약 113.7조 · 자사주 취득 28.8조"],
     ["재무·환원 [실제]", "3Q말 현금성 114.5조 · 차입금 15.8조 · 순현금 98.7조. 2026 환원 약 100조(배당 30조+·자사주 60조+). 3Q 배당 주당 2만원. 자사주 20조(1,492만주): 공시 기간 10/29~1/28(일일 주문 한도 149.2만주). 실제 매수 11/30~ 하루 약 65만~73만주 ≈ 8,100억~9,200억. 12/07까지 약 13.8조(약 69%) 소진 [추정·10/29 이후 기타법인 누적 대용] → 현 속도면 12/15~16 전후 소진, 이후 1월 말 4Q 실적까지 약 6주 매수 공백. 선례: 40조 프로그램도 11/19 예정 → 10/21 조기 종료"],
     ["수요 가시성 [실제·컨콜]", "고객 14곳 LTA — 2027~28 생산능력 50%+. HBM 2029년까지 사실상 솔드아웃. 공급 제약 2030년까지(회사). 2027 설비투자 크게 증가(용인 1기)"],
-    ["밸류 1,237,000원 [계산]", "시총 874조 · EV 776조 · EV/EBITDA(TTM 추정) 3.6배 · 2027E P/E 2.3배(EPS 약 53만) · 환원수익률 11.4% · P/B 2.8배(BPS 약 43.6만 [계산·DART]). 기대 CAGR 현재가 18.3% · 평단 13.2%. 손절선 1,060,242원까지 -14.3% · 점검선(초안) 110만까지 -11.1% · 1차 매도(초안) 200만까지 +61.7%. 52주 고점 2,987,000원 대비 -59%"],
+    ["밸류 1,237,000원 [계산]", "시총 874조 · EV 776조 · EV/EBITDA(TTM 추정) 3.6배 · 2027E P/E 2.3배(EPS 약 53만) · 환원수익률 11.4% · P/B 2.8배(BPS 약 43.6만 [계산·DART]). 기대 CAGR 현재가 18.3% · 평단 13.2%. 손절 기준 1,014,000원까지 -18.0%(종가 2일 연속 이탈 시 손절) · 점검선 1,065,000원까지 -13.9% · 1차 매도 200만까지 +61.7% [12/07 확정 기준]. 52주 고점 2,987,000원 대비 -59%"],
     ["증권사 [실제·보도]", "미래에셋 TP 310만(12/02) · 노무라 470→380만(12/04 하향, 낸드·LTA 가정 보수화) · CLSA 220만 · Citi 243만 · 6개월 평균 약 304만. 약세론: BNK 165→105만(11/23, 보유 — 2028 영업이익 35조 전망) · 메모리 정점 후 20만원(일부 애널리스트)"],
-    ["시나리오 2029말 [가정·초안]", "Bear 30% 80~110만 / Base 45% 170~210만 / Bull 25% 280~330만 + 누적 배당 약 15만 → 기대 약 205만원. 3년 CAGR 평단 13.2% · 현재가 18.3%(12/07) → IRR 20%는 Bull에서만(약 25%)"],
+    ["시나리오 2029말 [가정·12/07 확정]", "Bear 30% 80~110만 / Base 45% 170~210만 / Bull 25% 280~330만 + 누적 배당 약 15만 → 기대 약 205만원. 3년 CAGR 평단 13.2% · 현재가 18.3%(12/07) → IRR 20%는 Bull에서만(약 25%)"],
     ["연말·12개월 [추정]", "12/7 실제 1,237,000원(KRX, 예상 범위 안) · 12/10 FOMC·엔비디아 10-Q까지 115~135만 · 마이크론 실적(12/18 한국시간 확정)까지 110~145만 · 2026.12.30 약 115만(95~150만, 12/05 16시 125만에서 하향 — 자사주 12월 중순 소진 추정·FOMC 인상 가능성. 손절선 하회 마감 확률 약 25~30%) · 12개월 130~220만. 하단은 자사주 매수(12월 중순까지), 상단은 AI 수익화 의문이 제약"]
   ],
-  tranches: [   // 초안 — 사용자 확정 전. 확정 시 hynixTriggers.planStatus = "confirmed"
+  tranches: [   // 12/07 사용자 확정 (hynixTriggers.planStatus = "confirmed")
     {n:"1차", when:"2027E P/E 약 3.8배 · 외국계 TP 하단 아래", price:2000000, qty:46},
     {n:"2차", when:"IRR 20% 요구가(244만) 위 · TP 평균의 80%", price:2500000, qty:46},
-    {n:"3차", when:"52주 고점(2,987,000원) · 또는 2027-10 이후 D램 고정가 2개월 연속 하락 시 정리", price:3000000, qty:45}
+    {n:"3차", when:"52주 고점(2,987,000원)", price:3000000, qty:45}
   ],
   reduceIf: [
-    "종가 1,060,242원(기존 규칙 손절 -25%) 이탈",
+    "시간 조건(확정): 2027-10(3Q27 실적) 이후 남은 물량은 월말 D램 고정가가 2개월 연속 하락하면 가격과 무관하게 정리",
+    "손절(확정): 종가 1,014,000원(11/25 저점) 미만 2거래일 연속 — 1일째는 손절 대기, 점검선 1,065,000원 종가 이탈 시 재점검",
     "월말 D램 고정가 2개월 연속 하락 + 마이크론·하이닉스 2027 가이던스 하향",
     "하이퍼스케일러 2027 capex 축소 발표(AI 수익화 둔화 확인)",
     "자사주 매입 중단·축소(1/28 종료 후 추가 결의 없음)"
   ],
-  pending: "매도 계획·③ 기준값·점검선은 초안 — 사용자 확정 대기. DART 3분기보고서 확인 완료(12/05)"
+  pending: "12/07 확정: 손절(1,014,000원 종가 2일 연속 이탈)·점검선(1,065,000원)·매도 계획(200만/250만/300만 + 2027-10 이후 시간 조건)·③ 기준(-40만주)·시나리오. DART 3분기보고서 확인 완료(12/05)"
 };
 
 // ════════════════════════════════════════════════════════════════════
@@ -615,7 +618,9 @@ function hynix(){
   let buyStreak = 0; for(let i = D30.length - 1; i >= 0; i--){ if((map[D30[i]]||0) > 0) buyStreak++; else break; }
   const fl = FL.length ? FL[FL.length-1] : null, f0 = FL.length ? FL[0] : null;
   const bals = SL.filter(r => r.bal > 0); const sb = bals.length ? bals[bals.length-1] : null, sb0 = bals.length ? bals[0] : null;
-  return {series, cum30, rank, cum7, sellStreak, buyStreak, lastDate: dates[dates.length-1], today:T,
+  const sc = CONFIG.hynixTriggers.stopClose; let belowStop = 0; for(let i = FL.length - 1; i >= 0; i--){ if(FL[i].price != null && FL[i].price < sc) belowStop++; else break; }
+  const pFrom = HYNIX_PLAN.pensionCutFrom, cumSince = series.filter(x => x.d >= pFrom).reduce((s, x) => s + x.v, 0), sinceInWin = D30.length && D30[0] <= pFrom;
+  return {series, cum30, rank, cum7, sellStreak, buyStreak, belowStop, cumSince, sinceInWin, lastDate: dates[dates.length-1], today:T,
     price: fl ? fl.price : null, priceD: fl ? fl.d : null, chg: fl ? fl.chg : null,
     fHold: fl ? fl.hold : null, fPct: fl ? fl.pct : null, fChg: (fl && f0) ? fl.hold - f0.hold : null, fFrom: f0 ? f0.d : null,
     sBal: sb ? sb.bal : null, sBalD: sb ? sb.d : null, sChg: (sb && sb0) ? sb.bal - sb0.bal : null, sFrom: sb0 ? sb0.d : null,
@@ -781,7 +786,7 @@ function signals(P){
   if(HY){
     const px = HY.price;
     out.push({area:'하이닉스', name:'연기금 ' + TY.pensionSellStreak + '거래일 연속 순매도', k: HY.sellStreak >= TY.pensionSellStreak ? 'red' : (HY.sellStreak >= 2 ? 'amber' : 'green'), st: HY.sellStreak >= TY.pensionSellStreak ? '발동' : (HY.sellStreak ? HY.sellStreak + '일' : '순매수 ' + HY.buyStreak + '일'), why:'30일 누적 ' + man(HY.cum30) + '주'});
-    out.push({area:'하이닉스', name:'종가 ' + TY.stopClose.toLocaleString() + '원 이탈 (손절 -25%)', k: px != null && px < TY.stopClose ? 'red' : (px != null && px < TY.checkClose ? 'amber' : 'green'), st: px != null && px < TY.stopClose ? '발동' : '미발동', why:'종가 ' + won(px) + ' · 거리 ' + pct((TY.stopClose/px-1)*100)});
+    out.push({area:'하이닉스', name:'종가 ' + TY.stopClose.toLocaleString() + '원 미만 ' + TY.stopDays + '거래일 연속 (손절)', k: HY.belowStop >= TY.stopDays ? 'red' : (HY.belowStop >= 1 || (px != null && px < TY.checkClose) ? 'amber' : 'green'), st: HY.belowStop >= TY.stopDays ? '발동' : (HY.belowStop >= 1 ? '손절 대기 ' + HY.belowStop + '일째' : (px != null && px < TY.checkClose ? '점검선 이탈' : '미발동')), why:'종가 ' + won(px) + ' · 손절 기준까지 ' + pct((TY.stopClose/px-1)*100) + ' · 점검선 ' + TY.checkClose.toLocaleString() + '원'});
   }
   const ks = macroSeries('kospi'), ss = macroSeries('semicon');
   if(ks.length > 5){
@@ -930,14 +935,15 @@ function renderHynix(P){
   const T = CONFIG.hynixTriggers, px = H.price, HP = HYNIX_PLAN;
   const rows = [
     ['무효화', '연기금 ' + T.pensionSellStreak + '거래일 연속 순매도', H.sellStreak >= T.pensionSellStreak, H.sellStreak + '일 연속 순매도 / ' + H.buyStreak + '일 연속 순매수'],
-    ['무효화', '종가 ' + T.stopClose.toLocaleString() + '원 이탈 (기존 규칙 손절 -25%)', px < T.stopClose, '종가 ' + won(px) + ' · 거리 ' + pct((T.stopClose/px-1)*100)],
-    ['주의', '종가 ' + T.checkClose.toLocaleString() + '원 이탈 (점검선, 초안)', px < T.checkClose, '거리 ' + pct((T.checkClose/px-1)*100)],
-    ['매도 검토', '1차 매도가 ' + HP.tranches[0].price.toLocaleString() + '원 도달 (초안)', px >= HP.tranches[0].price, '현재가와 거리 ' + pct((HP.tranches[0].price/px-1)*100)],
+    ['무효화', '종가 ' + T.stopClose.toLocaleString() + '원(11/25 저점) 미만 ' + T.stopDays + '거래일 연속 → 손절', H.belowStop >= T.stopDays, '종가 ' + won(px) + ' · 거리 ' + pct((T.stopClose/px-1)*100) + ' · 연속 이탈 ' + H.belowStop + '일'],
+    ['주의', '종가 ' + T.stopClose.toLocaleString() + '원 미만 1일째 (손절 대기 — 다음 거래일 종가로 판정)', H.belowStop === 1, H.belowStop === 1 ? '다음 거래일 종가가 ' + T.stopClose.toLocaleString() + '원 미만이면 손절' : '해당 없음'],
+    ['주의', '종가 ' + T.checkClose.toLocaleString() + '원 이탈 (점검선 = 손절 기준 +5%)', px < T.checkClose, '거리 ' + pct((T.checkClose/px-1)*100)],
+    ['매도 검토', '1차 매도가 ' + HP.tranches[0].price.toLocaleString() + '원 도달', px >= HP.tranches[0].price, '현재가와 거리 ' + pct((HP.tranches[0].price/px-1)*100)],
     ['주의', '연기금 30일 누적 순매수 마이너스 (한온 기준 ②)', H.cum30 < 0, '30일 누적 ' + man(H.cum30) + '주 — 대형주 비중 조절성일 수 있음'],
-    ['주의', '연기금 30일 순매도일 합계 > 직전 매집분(' + man(HP.pensionBase) + '주)의 ' + HP.pensionDumpPct + '% (초안)', -H.series.reduce((s,x) => s + Math.min(x.v,0), 0) > HP.pensionBase * HP.pensionDumpPct / 100, '순매도일 합계 ' + man(H.series.reduce((s,x) => s + Math.min(x.v,0), 0)) + '주 (기준 ' + man(-HP.pensionBase * HP.pensionDumpPct / 100) + '주)']
+    ['주의', '연기금 ' + fd8(HP.pensionCutFrom) + ' 이후 누적 순매수 < ' + man(HP.pensionCut) + '주 (기준 ③)', H.cumSince < HP.pensionCut, fd8(HP.pensionCutFrom) + ' 이후 누적 ' + man(H.cumSince) + '주 (기준 ' + man(HP.pensionCut) + '주)' + (H.sinceInWin ? '' : ' — 시작일이 로그 30거래일 창 밖: 창 안 합계만 표시')]
   ];
   document.getElementById('hyTrig').innerHTML = '<table><tr><th>구분</th><th>조건</th><th>판정</th><th>현재</th></tr>' + rows.map(r => '<tr><td class="c">' + r[0] + '</td><td class="l">' + r[1] + '</td><td class="c">' + (r[2] ? badge(r[0]==='무효화'?'red':'amber','발동') : badge('gray','미발동')) + '</td><td class="l small">' + r[3] + '</td></tr>').join('') + '</table>' +
-    '<div class="small" style="margin-top:6px">기준값은 CONFIG.hynixTriggers에서 바꾼다. 매도 계획 상태: ' + (T.planStatus === 'confirmed' ? '확정' : '초안(사용자 확정 전)') + '. 상세 수급은 <a href="' + SRC.krx.page + '" target="_blank">KRX 대시보드 SK하이닉스 탭</a>.</div>';
+    '<div class="small" style="margin-top:6px">기준값은 CONFIG.hynixTriggers·HYNIX_PLAN에서 바꾼다. 매도 계획 상태: ' + (T.planStatus === 'confirmed' ? '확정(12/07)' : '초안(사용자 확정 전)') + '. 상세 수급은 <a href="' + SRC.krx.page + '" target="_blank">KRX 대시보드 SK하이닉스 탭</a>.</div>';
   renderHynixPlan(px);
 }
 function renderHynixPlan(px){
