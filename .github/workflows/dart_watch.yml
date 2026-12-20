@@ -39,6 +39,7 @@ jobs:
           fi
       - name: Commit seen state
         run: |
+          if [ ! -f dart_seen.json ]; then echo "dart_seen.json 없음 — 커밋 건너뜀"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898989+github-actions[bot]@users.noreply.github.com"
           git add dart_seen.json

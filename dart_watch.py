@@ -33,8 +33,10 @@ def fetch(corp):
 
 def main():
     if not KEY:
-        print("DART_API_KEY Secret 없음 — 건너뜀 (Settings > Secrets and variables > Actions)")
-        return 0
+        # 키가 없으면 실패로 끝내고 원인을 Actions 주석(annotation)으로 남김
+        print("::error title=DART_API_KEY 없음::저장소 Secret DART_API_KEY가 비어 있어요 "
+              "(Settings > Secrets and variables > Actions > Repository secrets)")
+        return 1
     seen = json.load(open(SEEN, encoding="utf-8")) if os.path.exists(SEEN) else {}
     first_run = not seen
     new = []
