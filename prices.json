@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-24 02:49 UTC",
+ "updatedAt": "2026-12-24 09:39 UTC",
  "source": "Yahoo Finance via yfinance",
  "prices": {
   "INTC": {
@@ -8,9 +8,9 @@
    "chg": 1.99
   },
   "MNTS": {
-   "price": 1.715,
-   "date": "20261222",
-   "chg": -2.56
+   "price": 1.71,
+   "date": "20261223",
+   "chg": -0.29
   },
   "MU": {
    "price": 771.03,
@@ -28,9 +28,9 @@
    "chg": 4.98
   },
   "SPHD": {
-   "price": 50.71,
-   "date": "20261222",
-   "chg": 0.78
+   "price": 51.01,
+   "date": "20261223",
+   "chg": 0.59
   },
   "TER": {
    "price": 226.39,
@@ -53,19 +53,19 @@
    "chg": 0.83
   },
   "WOLF": {
-   "price": 26.96,
-   "date": "20261222",
-   "chg": -7.16
+   "price": 27.16,
+   "date": "20261223",
+   "chg": 0.74
   },
   "KRW=X": {
-   "price": 1334.08,
+   "price": 1335.12,
    "date": "20261224",
-   "chg": -0.17
+   "chg": -0.09
   },
   "EURKRW=X": {
-   "price": 1425.5,
+   "price": 1424.6,
    "date": "20261224",
-   "chg": -0.35
+   "chg": -0.41
   }
  },
  "failed": []
