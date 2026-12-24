@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-24 09:39 UTC",
+ "updatedAt": "2026-12-24 09:54 UTC",
  "source": "Yahoo Finance via yfinance",
  "prices": {
   "INTC": {
@@ -58,14 +58,14 @@
    "chg": 0.74
   },
   "KRW=X": {
-   "price": 1335.12,
+   "price": 1335.5,
    "date": "20261224",
-   "chg": -0.09
+   "chg": -0.06
   },
   "EURKRW=X": {
-   "price": 1424.6,
+   "price": 1425.1,
    "date": "20261224",
-   "chg": -0.41
+   "chg": -0.38
   }
  },
  "failed": []
